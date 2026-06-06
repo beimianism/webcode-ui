@@ -1,0 +1,10 @@
+# 编译产物
+target/
+src-tauri/gen/
+
+# 二进制
+*.exe
+*.pdb
+
+# 锁文件（由 cargo 自动生成）
+Cargo.lock

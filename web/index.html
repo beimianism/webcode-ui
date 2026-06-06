@@ -1,0 +1,1423 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>webseek-tui — Agent Chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:        oklch(10% 0.012 260);
+      --surface:   oklch(14% 0.015 260);
+      --surface-2: oklch(18% 0.018 260);
+      --fg:        oklch(92% 0.004 260);
+      --muted:     oklch(62% 0.02 260);
+      --dim:       oklch(38% 0.025 260);
+      --accent:    oklch(68% 0.18 190);
+      --accent-2:  oklch(62% 0.19 290);
+      --accent-3:  oklch(70% 0.16 45);
+      --user-node: oklch(62% 0.15 250);
+      --ai-node:   oklch(65% 0.14 170);
+      --tool-bg:   oklch(24% 0.025 280);
+      --edge:      oklch(30% 0.03 260);
+      --radius:    10px;
+      --font:      'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --mono:      'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --timing:    0.25s cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%; height: 100dvh; overflow: hidden;
+      background: var(--bg); color: var(--fg);
+      font-family: var(--font); font-size: 15px; line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---- Layout ---- */
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      grid-template-rows: 1fr;
+      width: 100%; height: 100%; height: 100dvh;
+    }
+
+    /* ---- Key banner ---- */
+    .key-banner {
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 10px 20px;
+      background: oklch(25% 0.05 45);
+      border-bottom: 1px solid oklch(35% 0.06 45);
+      font-size: 13px; font-weight: 500;
+      color: oklch(85% 0.1 60);
+      animation: banner-in 0.4s ease;
+    }
+    @keyframes banner-in { from { max-height: 0; opacity: 0; } to { max-height: 60px; opacity: 1; } }
+    .key-banner .banner-btn {
+      padding: 5px 14px; border-radius: 6px; border: 0;
+      background: oklch(70% 0.16 45); color: #000;
+      font-family: var(--font); font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all var(--timing);
+      white-space: nowrap;
+    }
+    .key-banner .banner-btn:hover { background: oklch(75% 0.18 45); transform: scale(1.02); }
+
+    /* ---- Settings Modal (Mica) ---- */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(0,0,0,0.35);
+      backdrop-filter: blur(16px) saturate(1.4);
+      -webkit-backdrop-filter: blur(16px) saturate(1.4);
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+    .modal-overlay.open { opacity: 1; pointer-events: auto; }
+
+    .modal {
+      background: oklch(16% 0.012 260 / 0.75);
+      backdrop-filter: blur(40px) saturate(1.8);
+      -webkit-backdrop-filter: blur(40px) saturate(1.8);
+      border: 1px solid oklch(40% 0.02 260 / 0.4);
+      border-radius: 16px;
+      width: 500px; max-width: 92vw;
+      padding: 32px;
+      box-shadow:
+        0 0 0 1px oklch(100% 0 0 / 0.06) inset,
+        0 8px 32px rgba(0,0,0,0.4),
+        0 2px 8px rgba(0,0,0,0.3);
+      transform: translateY(16px);
+      transition: transform 0.35s cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
+    .modal-overlay.open .modal { transform: translateY(0); }
+
+    .modal-title {
+      font-size: 20px; font-weight: 600;
+      margin-bottom: 6px; color: var(--fg);
+      letter-spacing: -0.01em;
+    }
+    .modal-subtitle {
+      font-size: 13px; color: var(--muted);
+      margin-bottom: 28px; line-height: 1.5;
+    }
+    .get-key-link {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 13px; font-family: var(--mono);
+      color: var(--accent); text-decoration: none;
+      margin-bottom: 20px; transition: color var(--timing);
+    }
+    .get-key-link:hover { color: oklch(75% 0.20 190); text-decoration: underline; }
+    .get-key-link .arrow { font-size: 16px; }
+    .field-group {
+      margin-bottom: 18px;
+    }
+    .field-label {
+      display: block;
+      font-size: 12px; font-family: var(--mono);
+      letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 6px;
+    }
+    .field-row {
+      display: flex; gap: 8px; align-items: center;
+    }
+    .field-input {
+      flex: 1;
+      padding: 11px 14px;
+      background: oklch(20% 0.015 260 / 0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid oklch(40% 0.02 260 / 0.35);
+      border-radius: 9px; color: var(--fg);
+      font-family: var(--mono); font-size: 13px;
+      outline: none; transition: all var(--timing);
+    }
+    .field-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px oklch(68% 0.18 190 / 0.15);
+    }
+    .field-input::placeholder { color: var(--dim); }
+
+    .toggle-vis {
+      width: 38px; height: 38px; border-radius: 8px;
+      border: 1px solid var(--edge); background: transparent;
+      color: var(--muted); cursor: pointer; display: grid;
+      place-items: center; font-size: 14px; flex-shrink: 0;
+      transition: all var(--timing);
+    }
+    .toggle-vis:hover { background: var(--surface-2); color: var(--fg); }
+
+    .config-status {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px; border-radius: 8px;
+      font-size: 13px; margin-bottom: 20px;
+    }
+    .config-status.ok { background: oklch(20% 0.04 160); color: oklch(80% 0.12 160); }
+    .config-status.warn { background: oklch(20% 0.04 60); color: oklch(80% 0.12 60); }
+    .config-status .dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+    .config-status.ok .dot { background: oklch(70% 0.18 160); }
+    .config-status.warn .dot { background: oklch(70% 0.18 60); }
+
+    .modal-actions {
+      display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px;
+    }
+    .btn {
+      padding: 10px 22px; border-radius: 8px; border: 0;
+      font-family: var(--font); font-size: 14px; font-weight: 500;
+      cursor: pointer; transition: all var(--timing);
+    }
+    .btn-primary {
+      background: var(--accent); color: #000;
+    }
+    .btn-primary:hover { background: oklch(72% 0.20 190); }
+    .btn-secondary {
+      background: transparent; color: var(--muted); border: 1px solid var(--edge);
+    }
+    .btn-secondary:hover { background: var(--surface-2); color: var(--fg); }
+    .btn-danger {
+      background: transparent; color: oklch(65% 0.18 15); border: 1px solid oklch(30% 0.05 15);
+    }
+    .btn-danger:hover { background: oklch(25% 0.04 15); }
+
+    /* ---- Main chat panel (Grid) ---- */
+    .chat-panel {
+      display: grid;
+      grid-template-rows: auto auto 1fr auto auto;
+      /* keyBanner header messages usage input */
+      height: 100dvh; min-width: 0; background: var(--bg);
+      overflow: hidden;
+    }
+
+    /* Header */
+    .chat-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 20px; border-bottom: 1px solid var(--edge);
+      background: var(--surface);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      z-index: 10;
+    }
+    .chat-header-left { display: flex; align-items: center; gap: 10px; }
+    .node-indicator {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { box-shadow: 0 0 6px var(--accent); }
+      50%      { box-shadow: 0 0 16px var(--accent), 0 0 28px oklch(68% 0.18 190 / 0.3); }
+    }
+    .chat-title { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }
+    .chat-subtitle { font-size: 11px; color: var(--muted); font-family: var(--mono); letter-spacing: 0.03em; }
+    .chat-header-actions { display: flex; gap: 6px; }
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: 8px;
+      border: 1px solid var(--edge); background: transparent;
+      color: var(--muted); cursor: pointer;
+      display: grid; place-items: center;
+      transition: all var(--timing); font-size: 15px;
+    }
+    .icon-btn:hover { background: var(--surface-2); color: var(--fg); border-color: var(--dim); }
+    .icon-btn.warn:hover { color: oklch(75% 0.15 15); border-color: oklch(40% 0.06 15); }
+
+    /* Messages area */
+    .messages-wrap {
+      overflow-y: auto; overflow-x: hidden;
+      padding: 20px;
+      display: flex; flex-direction: column; gap: 16px;
+      /* Grid 子元素不需要额外的 flex/min-height */
+    }
+    .messages-wrap::-webkit-scrollbar { width: 5px; }
+    .messages-wrap::-webkit-scrollbar-track { background: transparent; }
+    .messages-wrap::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 10px; }
+
+    /* Message node */
+    .msg-node {
+      display: flex; gap: 12px; max-width: 720px;
+      animation: msg-in 0.3s ease both;
+    }
+    @keyframes msg-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .msg-node.user { align-self: flex-end; flex-direction: row-reverse; }
+    .msg-node.ai   { align-self: flex-start; }
+    .msg-node.tool { align-self: flex-start; max-width: 680px; }
+
+    .msg-avatar {
+      flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 700; font-family: var(--mono);
+    }
+    .msg-node.user .msg-avatar { background: var(--user-node); color: #fff; box-shadow: 0 0 10px oklch(62% 0.15 250 / 0.2); }
+    .msg-node.ai .msg-avatar   { background: var(--ai-node);   color: #000; box-shadow: 0 0 10px oklch(65% 0.14 170 / 0.2); }
+    .msg-node.tool .msg-avatar { background: var(--tool-bg);  color: var(--muted); }
+
+    .msg-body { min-width: 0; }
+
+    .msg-bubble {
+      padding: 12px 16px; border-radius: var(--radius);
+      font-size: 14px; line-height: 1.6; position: relative;
+    }
+    .msg-node.user .msg-bubble { background: var(--user-node); color: #fff; border-bottom-right-radius: 3px; }
+    .msg-node.ai .msg-bubble   { background: var(--surface-2);  color: var(--fg); border-bottom-left-radius: 3px; }
+    .msg-node.tool .msg-bubble { background: var(--tool-bg);    color: var(--muted); border-left: 3px solid var(--accent); border-radius: 4px 8px 8px 4px; }
+
+    .msg-bubble p + p { margin-top: 8px; }
+    .msg-bubble code {
+      background: rgba(255,255,255,0.08); padding: 2px 6px;
+      border-radius: 4px; font-family: var(--mono); font-size: 13px;
+    }
+    .msg-bubble pre {
+      margin-top: 10px; background: rgba(0,0,0,0.3);
+      padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+      font-family: var(--mono); font-size: 12px; line-height: 1.5;
+      white-space: pre-wrap; word-break: break-all;
+    }
+    .msg-bubble ul, .msg-bubble ol { margin-top: 6px; padding-left: 20px; }
+    .msg-bubble li + li { margin-top: 4px; }
+
+    .msg-meta {
+      font-size: 10px; font-family: var(--mono);
+      color: var(--dim); margin-top: 4px;
+      display: flex; gap: 10px;
+    }
+    .msg-node.user .msg-meta { justify-content: flex-end; }
+    .msg-node.tool .msg-meta .tool-badge {
+      background: var(--accent); color: #000;
+      padding: 1px 6px; border-radius: 3px;
+      font-size: 9px; font-weight: 600;
+    }
+
+    /* Tool result truncation toggle */
+    .tool-truncated .tool-full { display: none; }
+    .tool-truncated .tool-preview { display: block; }
+    .tool-expanded .tool-full { display: block; }
+    .tool-expanded .tool-preview { display: none; }
+    .tool-toggle {
+      font-size: 11px; color: var(--accent); cursor: pointer;
+      font-family: var(--mono); margin-top: 4px; display: inline-block;
+    }
+    .tool-toggle:hover { text-decoration: underline; }
+
+    /* Streaming cursor */
+    .streaming-cursor::after {
+      content: '▊'; color: var(--accent);
+      animation: blink 1s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Typing indicator */
+    .typing-indicator { display: flex; gap: 5px; padding: 6px 0; }
+    .typing-indicator span {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--dim);
+      animation: type-bounce 1.2s ease-in-out infinite;
+    }
+    .typing-indicator span:nth-child(2) { animation-delay: 0.15s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes type-bounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+      30% { transform: translateY(-7px); opacity: 1; }
+    }
+
+    /* Empty state */
+    .empty-state {
+      margin: auto;  /* 在 Grid/flex 容器中居中 */
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+      color: var(--dim); text-align: center; padding: 40px;
+    }
+    .empty-state .logo {
+      font-size: 48px; opacity: 0.3; margin-bottom: 8px;
+    }
+    .empty-state h2 { font-size: 18px; font-weight: 500; color: var(--muted); }
+    .empty-state p  { font-size: 13px; max-width: 380px; line-height: 1.6; }
+
+    /* Input area */
+    .chat-input-area {
+      padding: 14px 20px;
+      border-top: 1px solid var(--edge); background: var(--surface);
+    }
+    .input-row { display: flex; gap: 8px; align-items: flex-end; }
+    .input-wrap { flex: 1; position: relative; }
+    .input-wrap textarea {
+      width: 100%; min-height: 44px; max-height: 140px;
+      padding: 10px 14px; background: var(--surface-2);
+      border: 1px solid var(--edge); border-radius: var(--radius);
+      color: var(--fg); font-family: var(--font); font-size: 14px;
+      line-height: 1.5; resize: none; outline: none;
+      transition: border-color var(--timing);
+    }
+    .input-wrap textarea:focus { border-color: var(--accent); }
+    .input-wrap textarea::placeholder { color: var(--dim); }
+    .send-btn {
+      flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%;
+      border: 0; background: var(--accent); color: #000; cursor: pointer;
+      font-size: 16px; display: grid; place-items: center;
+      transition: all var(--timing); font-weight: 600;
+    }
+    .send-btn:hover { background: oklch(72% 0.20 190); transform: scale(1.04); }
+    .send-btn:disabled { opacity: 0.25; cursor: default; transform: none; }
+    .send-btn.stop { background: oklch(62% 0.18 15); color: #fff; }
+    .input-hint {
+      font-size: 11px; color: var(--dim); margin-top: 6px;
+      font-family: var(--mono); letter-spacing: 0.04em;
+    }
+
+    /* ---- Graph panel (right sidebar) ---- */
+    .graph-panel {
+      height: 100%; display: flex; flex-direction: column;
+      border-left: 1px solid var(--edge); background: var(--surface); overflow: hidden;
+    }
+    .graph-panel-header {
+      flex-shrink: 0; padding: 14px 18px;
+      border-bottom: 1px solid var(--edge);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .graph-label { font-size: 11px; font-family: var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+    .graph-node-count { font-size: 10px; font-family: var(--mono); color: var(--dim); }
+    .graph-canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+    .graph-canvas-wrap canvas { display: block; width: 100%; height: 100%; }
+    .graph-legend {
+      flex-shrink: 0; padding: 10px 18px; border-top: 1px solid var(--edge);
+      display: flex; gap: 14px; font-size: 10px; color: var(--muted);
+      font-family: var(--mono); letter-spacing: 0.03em;
+    }
+    .legend-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 5px; vertical-align: middle; }
+    .legend-dot.user { background: var(--user-node); }
+    .legend-dot.ai   { background: var(--ai-node); }
+    .legend-dot.tool { background: var(--tool-bg); border: 1px solid var(--accent); }
+    .legend-dot.active { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+    /* ---- Usage bar ---- */
+    .usage-bar {
+      flex-shrink: 0; padding: 6px 20px;
+      border-top: 1px solid var(--edge);
+      display: flex; gap: 16px; font-size: 11px;
+      font-family: var(--mono); color: var(--dim);
+      align-items: center;
+    }
+    .usage-bar .val { color: var(--muted); font-weight: 500; }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 840px) {
+      .app { grid-template-columns: 1fr; }
+      .graph-panel { display: none; }
+      .msg-node { max-width: 100%; }
+      .chat-header-actions .graph-toggle-desktop { display: none; }
+    }
+    @media (min-width: 841px) {
+      .chat-header-actions .graph-toggle-mobile { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========== Settings Modal =========== -->
+  <div class="modal-overlay" id="settingsOverlay">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-title" id="modalTitle">🔑 配置 API Key</div>
+      <div class="modal-subtitle" id="modalSubtitle">一次性输入，浏览器自动保存。下次打开无需重新配置。</div>
+      <a class="get-key-link" href="https://platform.deepseek.com/usage" target="_blank" rel="noopener">
+        获取 API Key <span class="arrow">↗</span>
+      </a>
+
+      <div id="configStatus"></div>
+
+      <div class="field-group">
+        <label class="field-label">API Key</label>
+        <div class="field-row">
+          <input class="field-input" type="password" id="cfgApiKey" placeholder="sk-..." autocomplete="off" />
+          <button class="toggle-vis" id="toggleKeyVis" onclick="toggleKeyVisibility()" title="显示/隐藏">👁</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">API Endpoint</label>
+        <input class="field-input" id="cfgEndpoint" placeholder="https://api.deepseek.com/v1/chat/completions" />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" id="modelLabel">Model</label>
+        <div class="field-row">
+          <input class="field-input" id="cfgModel" placeholder="deepseek-chat" list="modelSuggestions" />
+          <button class="toggle-vis" onclick="refreshModels()" title="从 API 获取模型列表" style="font-size:12px">🔄</button>
+        </div>
+        <datalist id="modelSuggestions">
+          <option value="deepseek-chat" />
+          <option value="deepseek-reasoner" />
+        </datalist>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">Workspace（工作目录，留空为启动目录）</label>
+        <input class="field-input" id="cfgWorkspace" placeholder="C:\Users\...\my-project" />
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeSettings()">取消</button>
+        <button class="btn btn-primary" onclick="saveSettings()">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========== App Layout =========== -->
+  <div class="app">
+    <!-- Chat panel (left) -->
+    <div class="chat-panel">
+      <!-- Key banner -->
+      <div class="key-banner" id="keyBanner" style="display:none">
+        <span id="keyBannerText">⚠ 尚未配置 API Key — Agent 无法工作</span>
+        <button class="banner-btn" onclick="openSettings()">立即配置</button>
+      </div>
+
+      <!-- Header -->
+      <div class="chat-header">
+        <div class="chat-header-left">
+          <div class="node-indicator" id="nodeIndicator"></div>
+          <div>
+            <div class="chat-title">webseek-tui</div>
+            <div class="chat-subtitle" id="chatSubtitle">agent · ready</div>
+          </div>
+        </div>
+        <div class="chat-header-actions">
+          <button class="icon-btn graph-toggle-mobile" title="切换图谱" onclick="toggleGraph()">◉</button>
+          <button class="icon-btn graph-toggle-desktop" title="切换图谱" onclick="toggleGraph()">◉</button>
+          <button class="icon-btn" title="切换监控面板" onclick="toggleMonitor()">📊</button>
+          <button class="icon-btn" title="新对话" onclick="newSession()">+</button>
+          <button class="icon-btn" id="settingsBtn" title="设置" onclick="openSettings()" style="position:relative">⚙<span id="settingsDot" style="display:none;position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:oklch(70% 0.18 15);box-shadow:0 0 6px oklch(70% 0.18 15)"></span></button>
+        </div>
+      </div>
+
+      <!-- Messages -->
+      <div class="messages-wrap" id="messages">
+        <div class="empty-state" id="emptyState">
+          <div class="logo">🐋</div>
+          <h2>webseek-tui Agent</h2>
+          <p id="emptyDesc">我可以读取文件、执行命令、搜索代码。<br>配置 API Key 后即可开始对话。</p>
+          <button class="banner-btn" onclick="openSettings()" style="margin-top:12px;font-size:14px;padding:8px 20px">🔑 配置 API Key</button>
+        </div>
+      </div>
+
+      <!-- Usage bar -->
+      <div class="usage-bar" id="usageBar">
+        <span>输入:<span class="val" id="uInput">0</span></span>
+        <span>输出:<span class="val" id="uOutput">0</span></span>
+        <span>缓存:<span class="val" id="uCache">0</span></span>
+        <span>费用:<span class="val" id="uCost">$0.00</span></span>
+      </div>
+
+      <!-- Input -->
+      <div class="chat-input-area">
+        <div class="input-row">
+          <div class="input-wrap">
+            <textarea
+              id="chatInput" rows="1"
+              placeholder="输入消息… (Enter 发送, Shift+Enter 换行)"
+              onkeydown="handleKey(event)"
+              oninput="autoResize(this)"
+            ></textarea>
+          </div>
+          <button class="send-btn" id="sendBtn" onclick="sendOrStop()" disabled>↑</button>
+        </div>
+        <div class="input-hint" id="inputHint">Enter 发送 · Shift+Enter 换行 · 点击 ⚙ 配置 API</div>
+      </div>
+    </div>
+
+    <!-- Graph panel (right) -->
+    <div class="graph-panel" id="graphPanel">
+      <div class="graph-panel-header">
+        <span class="graph-label">Conversation Graph</span>
+        <span class="graph-node-count" id="graphCount">0 nodes</span>
+      </div>
+      <div class="graph-canvas-wrap" id="graphWrap">
+        <canvas id="graphCanvas"></canvas>
+      </div>
+      <div class="graph-legend">
+        <span><span class="legend-dot user"></span>User</span>
+        <span><span class="legend-dot ai"></span>AI</span>
+        <span><span class="legend-dot tool"></span>Tool</span>
+        <span><span class="legend-dot active"></span>Active</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====================================================================
+    // i18n — 根据系统语言自动切换中英双语
+    // ====================================================================
+    const LANG = (navigator.language || 'zh-CN').startsWith('zh') ? 'zh' : 'en';
+    const I18N = {
+      zh: {
+        title: 'webseek-tui — Agent 对话',
+        agentReady: 'agent · 就绪',
+        noKeyBanner: '⚠ 尚未配置 API Key — Agent 无法工作',
+        configNow: '立即配置',
+        emptyTitle: 'webseek-tui Agent',
+        emptyDesc: '我可以读取文件、执行命令、搜索代码。<br>配置 API Key 后即可开始对话。',
+        emptyBtn: '🔑 配置 API Key',
+        inputPlaceholder: '输入消息… (Enter 发送, Shift+Enter 换行)',
+        inputHint: 'Enter 发送 · Shift+Enter 换行 · 点击 ⚙ 配置 API',
+        modalTitle: '🔑 配置 API Key',
+        modalSubtitle: '一次性输入，浏览器自动保存。下次打开无需重新配置。',
+        getKey: '获取 API Key',
+        apiEndpoint: 'API Endpoint',
+        model: 'Model',
+        workspace: 'Workspace（工作目录，留空为启动目录）',
+        cancel: '取消',
+        save: '保存配置',
+        newSessionConfirm: '确认开始新对话？当前对话将被清除。',
+        keyFormatOk: 'API Key 格式正确',
+        keyFormatWarn: 'API Key 应以 sk- 开头',
+        keyEmpty: '请输入 API Key',
+        defaultWorkspace: '(默认)',
+      },
+      en: {
+        title: 'webseek-tui — Agent Chat',
+        agentReady: 'agent · ready',
+        noKeyBanner: '⚠ API Key not configured — Agent unavailable',
+        configNow: 'Configure',
+        emptyTitle: 'webseek-tui Agent',
+        emptyDesc: 'I can read files, execute commands, and search code.<br>Configure your API Key to start.',
+        emptyBtn: '🔑 Configure API Key',
+        inputPlaceholder: 'Type a message… (Enter to send, Shift+Enter for new line)',
+        inputHint: 'Enter to send · Shift+Enter for new line · Click ⚙ to configure',
+        modalTitle: '🔑 Configure API Key',
+        modalSubtitle: 'Enter once, saved in browser. No need to re-enter next time.',
+        getKey: 'Get API Key',
+        apiEndpoint: 'API Endpoint',
+        model: 'Model',
+        workspace: 'Workspace (leave empty for launch directory)',
+        cancel: 'Cancel',
+        save: 'Save',
+        newSessionConfirm: 'Start a new session? Current conversation will be cleared.',
+        keyFormatOk: 'API Key format correct',
+        keyFormatWarn: 'API Key should start with sk-',
+        keyEmpty: 'Please enter API Key',
+        defaultWorkspace: '(default)',
+      }
+    };
+    function i18n(key) { return I18N[LANG]?.[key] || I18N.en[key] || key; }
+
+    // ====================================================================
+    // Device ID — 设备唯一标识，用于区分不同用户/设备
+    // ====================================================================
+    const LS_DEVICE_KEY = 'webseek_device_id';
+
+    function getOrCreateDeviceId() {
+      let id = localStorage.getItem(LS_DEVICE_KEY);
+      if (id) return id;
+      // 生成 UUID v4
+      id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0;
+        return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+      });
+      localStorage.setItem(LS_DEVICE_KEY, id);
+      return id;
+    }
+
+    const DEVICE_ID = getOrCreateDeviceId();
+
+    // 检查存储的数据是否属于当前设备，不属于则清除
+    function validateDeviceOwnership() {
+      const storedDevice = localStorage.getItem(LS_DEVICE_KEY + '_owner');
+      if (storedDevice && storedDevice !== DEVICE_ID) {
+        // 不同设备 → 清除所有旧数据
+        localStorage.removeItem('webseek_config');
+        localStorage.removeItem('webseek_history');
+        localStorage.removeItem(LS_DEVICE_KEY + '_owner');
+        return false; // 数据已清除
+      }
+      // 标记当前设备为数据所有者
+      localStorage.setItem(LS_DEVICE_KEY + '_owner', DEVICE_ID);
+      return true;
+    }
+
+    const IS_SAME_DEVICE = validateDeviceOwnership();
+
+    // ====================================================================
+    // Persistent config (localStorage)
+    // ====================================================================
+    const LS_CONFIG_KEY = 'webseek_config';
+    const LS_HISTORY_KEY = 'webseek_history';
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(LS_CONFIG_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return {
+        api_key: '',
+        api_endpoint: 'https://api.deepseek.com/v1/chat/completions',
+        model: 'deepseek-chat',
+        workspace: '',
+      };
+    }
+
+    function saveConfig(cfg) {
+      try {
+        const toSave = { ...cfg };
+        localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(toSave));
+      } catch {}
+    }
+
+    let appConfig = loadConfig();
+
+    // ====================================================================
+    // Persistent history (localStorage)
+    // ====================================================================
+    function loadHistory() {
+      if (!IS_SAME_DEVICE) return [];
+      try {
+        const raw = localStorage.getItem(LS_HISTORY_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return [];
+    }
+
+    function saveHistory() {
+      try {
+        const toSave = nodes.filter(n => n.type === 'user' || n.type === 'ai');
+        localStorage.setItem(LS_HISTORY_KEY, JSON.stringify(toSave));
+      } catch {}
+    }
+
+    // ====================================================================
+    // Node graph data model
+    // ====================================================================
+    let nodes = loadHistory();
+    let nodeCount = nodes.length;
+    let currentNodeId = nodes.length > 0 ? nodes[nodes.length - 1].id : null;
+    let streamingAbort = null; // AbortController for current stream
+
+    function nextId() {
+      nodeCount++;
+      return 'n' + String(nodeCount).padStart(4, '0');
+    }
+
+    // Ensure IDs are unique on load
+    if (nodes.length > 0) {
+      nodeCount = Math.max(...nodes.map(n => parseInt(n.id.slice(1)) || 0));
+    }
+
+    // ====================================================================
+    // DOM refs
+    // ====================================================================
+    const messagesEl = document.getElementById('messages');
+    const chatInput = document.getElementById('chatInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const emptyState = document.getElementById('emptyState');
+    const graphPanel = document.getElementById('graphPanel');
+    const graphCount = document.getElementById('graphCount');
+    const settingsOverlay = document.getElementById('settingsOverlay');
+
+    function scrollToBottom() {
+      messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'instant' });
+    }
+
+    function autoResize(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+      sendBtn.disabled = el.value.trim() === '' && !streamingAbort;
+    }
+
+    function handleKey(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendOrStop();
+      }
+    }
+
+    // ====================================================================
+    // Message rendering
+    // ====================================================================
+    function showEmptyState(show) {
+      emptyState.style.display = show ? 'flex' : 'none';
+    }
+
+    function addMessageNode(type, text, toolName) {
+      const id = nextId();
+      const parent = currentNodeId;
+      const node = { id, type, text, parent, toolName: toolName || null };
+      nodes.push(node);
+      currentNodeId = id;
+
+      const div = document.createElement('div');
+      div.className = 'msg-node ' + type;
+      div.id = 'msg-' + id;
+
+      if (type === 'tool') {
+        const truncated = text.length > 500;
+        const preview = truncated ? text.slice(0, 500) + '…' : text;
+        div.innerHTML = `
+          <div class="msg-avatar">🔧</div>
+          <div class="msg-body">
+            <div class="msg-bubble tool-truncated">
+              <div class="tool-preview"><code>${escapeHtml(preview)}</code></div>
+              ${truncated ? `<div class="tool-full"><code>${escapeHtml(text)}</code></div>` : ''}
+              ${truncated ? `<span class="tool-toggle" onclick="toggleToolResult(this)">展开全部 (${text.length} 字符)</span>` : ''}
+            </div>
+            <div class="msg-meta">
+              <span class="tool-badge">${escapeHtml(toolName || 'tool')}</span>
+              <span>node:${id}</span>
+            </div>
+          </div>`;
+      } else {
+        const isUser = type === 'user';
+        const formatted = formatContent(text);
+        div.innerHTML = `
+          <div class="msg-avatar">${isUser ? 'U' : 'AI'}</div>
+          <div class="msg-body">
+            <div class="msg-bubble">${formatted}</div>
+            <div class="msg-meta"><span>node:${id}</span></div>
+          </div>`;
+      }
+
+      messagesEl.appendChild(div);
+      showEmptyState(false);
+      scrollToBottom();
+      updateGraph();
+      updateNodeCount();
+      saveHistory();
+      return div;
+    }
+
+    function createStreamingNode() {
+      const id = nextId();
+      const parent = currentNodeId;
+      currentNodeId = id;
+      const div = document.createElement('div');
+      div.className = 'msg-node ai';
+      div.id = 'msg-' + id;
+      div.innerHTML = `
+        <div class="msg-avatar">AI</div>
+        <div class="msg-body">
+          <div class="msg-bubble"><span class="streaming-cursor"></span></div>
+          <div class="msg-meta"><span>node:${id}</span></div>
+        </div>`;
+      messagesEl.appendChild(div);
+      showEmptyState(false);
+      return { id, div, parent, content: '' };
+    }
+
+    function appendToStreaming(streamCtx, delta) {
+      streamCtx.content += delta;
+      const bubble = streamCtx.div.querySelector('.msg-bubble');
+      bubble.innerHTML = formatContent(streamCtx.content) + '<span class="streaming-cursor"></span>';
+      scrollToBottom();
+    }
+
+    function finalizeStreaming(streamCtx) {
+      const bubble = streamCtx.div.querySelector('.msg-bubble');
+      bubble.innerHTML = formatContent(streamCtx.content);
+      // Remove streaming cursor class
+      const node = { id: streamCtx.id, type: 'ai', text: streamCtx.content, parent: streamCtx.parent, toolName: null };
+      nodes.push(node);
+      saveHistory();
+      updateGraph();
+      updateNodeCount();
+    }
+
+    function addToolNode(toolName, result) {
+      return addMessageNode('tool', result, toolName);
+    }
+
+    function formatContent(text) {
+      if (!text) return '';
+      // Simple markdown-like formatting
+      let html = escapeHtml(text);
+      // Code blocks ```
+      html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+      // Inline code `
+      html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+      // Bold **
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      // Line breaks
+      html = html.replace(/\n/g, '<br>');
+      return html;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function toggleToolResult(el) {
+      const bubble = el.parentElement;
+      if (bubble.classList.contains('tool-truncated')) {
+        bubble.classList.remove('tool-truncated');
+        bubble.classList.add('tool-expanded');
+        el.textContent = '收起';
+      } else {
+        bubble.classList.remove('tool-expanded');
+        bubble.classList.add('tool-truncated');
+        el.textContent = `展开全部 (${bubble.querySelector('.tool-full code')?.textContent?.length || 0} 字符)`;
+      }
+    }
+
+    // ====================================================================
+    // Chat flow
+    // ====================================================================
+    let isStreaming = false;
+
+    async function sendOrStop() {
+      if (isStreaming) {
+        // Abort current stream
+        if (streamingAbort) {
+          streamingAbort.abort();
+          streamingAbort = null;
+        }
+        isStreaming = false;
+        sendBtn.classList.remove('stop');
+        sendBtn.textContent = '↑';
+        sendBtn.disabled = chatInput.value.trim() === '';
+        return;
+      }
+      await sendMessage();
+    }
+
+    async function sendMessage() {
+      const text = chatInput.value.trim();
+      if (!text || isStreaming) return;
+
+      // Check API config
+      if (!appConfig.api_key) {
+        openSettings();
+        return;
+      }
+
+      isStreaming = true;
+      sendBtn.classList.add('stop');
+      sendBtn.textContent = '■';
+      sendBtn.disabled = false;
+
+      // User message
+      addMessageNode('user', text);
+      chatInput.value = '';
+      autoResize(chatInput);
+
+      // Sync config to backend
+      await syncConfigToBackend();
+
+      // Build message history for the API
+      const msgs = [];
+      msgs.push({ role: 'system', content: (LANG === 'zh' ? `你是编程助手。工作区: '${appConfig.workspace || '(默认)'}'。工具: read_file, write_file, list_dir, exec_shell, grep_files。用工具完成任务。回答简洁。` : `You are a coding assistant. Workspace: '${appConfig.workspace || '(default)'}'. Tools: read_file, write_file, list_dir, exec_shell, grep_files. Use tools to complete tasks. Analyze results and continue. Be concise.`) });
+      for (const n of nodes) {
+        if (n.type === 'tool') continue; // Skip tool messages in history
+        msgs.push({ role: n.type === 'user' ? 'user' : 'assistant', content: n.text });
+      }
+
+      // Start streaming
+      const streamCtx = createStreamingNode();
+      let hadAnyContent = false;
+
+      try {
+        streamingAbort = new AbortController();
+        const resp = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: msgs, workspace: appConfig.workspace || undefined }),
+          signal: streamingAbort.signal,
+        });
+
+        if (!resp.ok) {
+          const errText = await resp.text();
+          throw new Error(`HTTP ${resp.status}: ${errText}`);
+        }
+
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            try {
+              const ev = JSON.parse(line.slice(6));
+              switch (ev.type) {
+                case 'delta':
+                  hadAnyContent = true;
+                  appendToStreaming(streamCtx, ev.content);
+                  break;
+                case 'tool_start':
+                  hadAnyContent = true;
+                  // Could show "running tool..." indicator
+                  break;
+                case 'tool_end':
+                  addToolNode(ev.name, ev.result);
+                  break;
+                case 'usage':
+                  updateUsageBar(ev);
+                  break;
+                case 'done':
+                  break;
+                case 'error':
+                  throw new Error(ev.message);
+              }
+            } catch (e) {
+              if (e.message && !e.message.includes('JSON')) throw e;
+            }
+          }
+        }
+      } catch (e) {
+        if (e.name === 'AbortError') {
+          finalizeStreaming(streamCtx);
+        } else {
+          // Show error
+          const bubble = streamCtx.div.querySelector('.msg-bubble');
+          bubble.innerHTML = `<span style="color:oklch(70% 0.16 15)">⚠ Error: ${escapeHtml(e.message || String(e))}</span>`;
+          finalizeStreaming(streamCtx);
+        }
+      }
+
+      // If no content was received at all, remove the streaming node
+      if (!hadAnyContent && streamCtx.content === '') {
+        streamCtx.div.remove();
+        // Revert nodeCount
+        nodeCount--;
+        // Revert currentNodeId
+        if (nodes.length > 0) currentNodeId = nodes[nodes.length - 1].id;
+        else currentNodeId = null;
+      } else {
+        finalizeStreaming(streamCtx);
+      }
+
+      streamingAbort = null;
+      isStreaming = false;
+      sendBtn.classList.remove('stop');
+      sendBtn.textContent = '↑';
+      sendBtn.disabled = chatInput.value.trim() === '';
+      showEmptyState(nodes.length === 0);
+    }
+
+    // ====================================================================
+    // Config management
+    // ====================================================================
+    async function syncConfigToBackend() {
+      try {
+        await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            api_key: appConfig.api_key,
+            api_endpoint: appConfig.api_endpoint,
+            model: appConfig.model,
+          }),
+        });
+        console.log('Config synced:', { model: appConfig.model, endpoint: appConfig.api_endpoint });
+      } catch {}
+    }
+
+    async function fetchServerConfig() {
+      try {
+        const r = await fetch('/api/config');
+        const d = await r.json();
+        if (d.has_key && !appConfig.api_key) {
+          // Server has a key but client doesn't — update client
+          appConfig.api_endpoint = d.api_endpoint || appConfig.api_endpoint;
+          appConfig.model = d.model || appConfig.model;
+        }
+      } catch {}
+    }
+
+    function updateKeyIndicator() {
+      const hasKey = !!appConfig.api_key;
+      document.getElementById('keyBanner').style.display = hasKey ? 'none' : 'flex';
+      document.getElementById('settingsDot').style.display = hasKey ? 'none' : 'block';
+    }
+
+    async function openSettings() {
+      document.getElementById('cfgApiKey').value = appConfig.api_key;
+      document.getElementById('cfgEndpoint').value = appConfig.api_endpoint;
+      document.getElementById('cfgModel').value = appConfig.model;
+      document.getElementById('cfgWorkspace').value = appConfig.workspace || '';
+      updateConfigStatus();
+      settingsOverlay.classList.add('open');
+      document.getElementById('cfgApiKey').focus();
+
+      // 加载模型列表（优先从缓存/API）
+      await loadModels();
+    }
+
+    async function loadModels() {
+      const label = document.getElementById('modelLabel');
+      label.textContent = 'Model（加载中…）';
+      try {
+        const r = await fetch('/api/models');
+        const d = await r.json();
+        const count = d.models ? d.models.length : 0;
+        if (d.source === 'api') {
+          label.textContent = `Model（✓ 已同步 ${count} 个模型）`;
+        } else if (d.configured) {
+          label.textContent = `Model（⚠ API 失败，预置 ${count} 个）`;
+        } else {
+          label.textContent = `Model（预置 ${count} 个）`;
+        }
+
+        if (d.models && d.models.length > 0) {
+          const dl = document.getElementById('modelSuggestions');
+          dl.innerHTML = '';
+          d.models.forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            opt.textContent = `${m.id} — ${m.description || ''}`;
+            dl.appendChild(opt);
+          });
+          // 如果当前 model 不在列表中，自动选第一个
+          const current = document.getElementById('cfgModel').value.trim();
+          const found = d.models.some(m => m.id === current);
+          if (!found && d.models.length > 0) {
+            document.getElementById('cfgModel').value = d.models[0].id;
+          }
+        }
+      } catch (e) {
+        label.textContent = 'Model（加载失败）';
+      }
+    }
+
+    async function refreshModels() {
+      const btn = document.querySelector('#modelLabel + .field-row .toggle-vis');
+      if (!btn) return;
+      btn.textContent = '⏳';
+      btn.disabled = true;
+      await loadModels();
+      btn.textContent = '🔄';
+      btn.disabled = false;
+    }
+
+    function closeSettings() {
+      settingsOverlay.classList.remove('open');
+      updateKeyIndicator();
+    }
+
+    function toggleKeyVisibility() {
+      const inp = document.getElementById('cfgApiKey');
+      const btn = document.getElementById('toggleKeyVis');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = '🙈';
+      } else {
+        inp.type = 'password';
+        btn.textContent = '👁';
+      }
+    }
+
+    function updateConfigStatus() {
+      const key = document.getElementById('cfgApiKey').value.trim();
+      const statusEl = document.getElementById('configStatus');
+      if (key.startsWith('sk-')) {
+        statusEl.className = 'config-status ok';
+        statusEl.innerHTML = '<span class="dot"></span>' + i18n('keyFormatOk');
+      } else if (key) {
+        statusEl.className = 'config-status warn';
+        statusEl.innerHTML = '<span class="dot"></span>' + i18n('keyFormatWarn');
+      } else {
+        statusEl.className = 'config-status warn';
+        statusEl.innerHTML = '<span class="dot"></span>' + i18n('keyEmpty');
+      }
+    }
+
+    async function saveSettings() {
+      const newKey = document.getElementById('cfgApiKey').value.trim();
+      const newEndpoint = document.getElementById('cfgEndpoint').value.trim();
+      const newModel = document.getElementById('cfgModel').value.trim();
+      const newWorkspace = document.getElementById('cfgWorkspace').value.trim();
+
+      appConfig.api_key = newKey;
+      appConfig.api_endpoint = newEndpoint || 'https://api.deepseek.com/v1/chat/completions';
+      appConfig.model = newModel || 'deepseek-chat';
+      appConfig.workspace = newWorkspace;
+
+      saveConfig(appConfig);
+      await syncConfigToBackend();
+      updateKeyIndicator();
+      closeSettings();
+    }
+
+    // Live status update as user types key
+    document.getElementById('cfgApiKey')?.addEventListener('input', updateConfigStatus);
+
+    // Close settings on overlay click
+    settingsOverlay.addEventListener('click', (e) => {
+      if (e.target === settingsOverlay) closeSettings();
+    });
+
+    // Esc to close settings
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && settingsOverlay.classList.contains('open')) {
+        closeSettings();
+      }
+    });
+
+    // ====================================================================
+    // Usage bar
+    // ====================================================================
+    function updateUsageBar(ev) {
+      // 累积值 — 整回对话的总量
+      if (ev.total_input_tokens !== undefined) {
+        document.getElementById('uInput').textContent = formatToken(ev.total_input_tokens);
+        document.getElementById('uOutput').textContent = formatToken(ev.total_output_tokens);
+        document.getElementById('uCache').textContent = formatToken(ev.total_cached_tokens);
+        document.getElementById('uCost').textContent = '$' + (ev.total_cost_usd || 0).toFixed(4);
+      }
+    }
+
+    function formatToken(n) {
+      if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+      if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+      return String(n);
+    }
+
+    // ====================================================================
+    // Session management
+    // ====================================================================
+    async function toggleMonitor() {
+      try {
+        await fetch('/api/monitor/toggle', { method: 'POST' });
+      } catch {}
+    }
+
+    function newSession() {
+      if (nodes.length > 0 && !confirm(i18n('newSessionConfirm'))) return;
+      nodes = [];
+      nodeCount = 0;
+      currentNodeId = null;
+      messagesEl.innerHTML = '';
+      messagesEl.appendChild(emptyState);
+      showEmptyState(true);
+      updateGraph();
+      updateNodeCount();
+      saveHistory();
+      document.getElementById('uInput').textContent = '0';
+      document.getElementById('uOutput').textContent = '0';
+      document.getElementById('uCache').textContent = '0';
+      document.getElementById('uCost').textContent = '$0.00';
+    }
+
+    function updateNodeCount() {
+      const count = nodes.length;
+      graphCount.textContent = count + ' nodes';
+      document.getElementById('chatSubtitle').textContent = 'agent · ' + count + ' nodes';
+      const indicator = document.getElementById('nodeIndicator');
+      indicator.style.background = count > 0 ? 'var(--accent)' : 'var(--dim)';
+    }
+
+    // ====================================================================
+    // Graph rendering (canvas — layered layout)
+    // ====================================================================
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+    let graphPositions = [];
+
+    function toggleGraph() {
+      const isHidden = graphPanel.style.display === 'none';
+      graphPanel.style.display = isHidden ? 'flex' : 'none';
+      if (isHidden) updateGraph();
+    }
+
+    function updateGraph() {
+      const wrap = document.getElementById('graphWrap');
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      if (w <= 0 || h <= 0) return;
+
+      canvas.width = w * devicePixelRatio;
+      canvas.height = h * devicePixelRatio;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+
+      if (nodes.length === 0) {
+        ctx.clearRect(0, 0, w, h);
+        return;
+      }
+
+      // Build depth map
+      const depthMap = {};
+      nodes.forEach(n => {
+        let d = 0;
+        let cur = n;
+        while (cur.parent) {
+          d++;
+          cur = nodes.find(x => x.id === cur.parent);
+          if (!cur) break;
+        }
+        depthMap[n.id] = d;
+      });
+
+      // Group by depth
+      const layers = {};
+      nodes.forEach(n => {
+        const d = depthMap[n.id] || 0;
+        if (!layers[d]) layers[d] = [];
+        layers[d].push(n);
+      });
+
+      const layerCount = Object.keys(layers).length || 1;
+      const yGap = h / (layerCount + 1);
+
+      graphPositions = [];
+      Object.keys(layers).sort((a, b) => Number(a) - Number(b)).forEach(depthKey => {
+        const depth = Number(depthKey);
+        const layerNodes = layers[depthKey];
+        const y = yGap * (depth + 1);
+        const xGap = w / (layerNodes.length + 1);
+        layerNodes.forEach((n, i) => {
+          graphPositions.push({
+            id: n.id, type: n.type,
+            x: xGap * (i + 1), y,
+            isCurrent: n.id === currentNodeId,
+          });
+        });
+      });
+
+      drawGraph(w, h);
+    }
+
+    function drawGraph(w, h) {
+      ctx.clearRect(0, 0, w, h);
+
+      // Edges
+      ctx.strokeStyle = 'oklch(30% 0.03 260)';
+      ctx.lineWidth = 1;
+      nodes.forEach(n => {
+        if (!n.parent) return;
+        const from = graphPositions.find(p => p.id === n.parent);
+        const to = graphPositions.find(p => p.id === n.id);
+        if (!from || !to) return;
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+      });
+
+      // Nodes
+      graphPositions.forEach(pos => {
+        const r = pos.isCurrent ? 9 : 6;
+
+        // Glow for current
+        if (pos.isCurrent) {
+          const glow = ctx.createRadialGradient(pos.x, pos.y, r * 0.3, pos.x, pos.y, r * 2.2);
+          glow.addColorStop(0, 'oklch(68% 0.18 190 / 0.5)');
+          glow.addColorStop(1, 'oklch(68% 0.18 190 / 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r * 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Node circle
+        if (pos.type === 'user') ctx.fillStyle = 'oklch(62% 0.15 250)';
+        else if (pos.type === 'tool') ctx.fillStyle = 'oklch(32% 0.03 280)';
+        else ctx.fillStyle = 'oklch(65% 0.14 170)';
+
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Border
+        ctx.strokeStyle = pos.isCurrent ? 'oklch(68% 0.18 190)' : 'oklch(20% 0.02 260)';
+        ctx.lineWidth = pos.isCurrent ? 2 : 1;
+        ctx.stroke();
+
+        // Label
+        ctx.fillStyle = 'oklch(55% 0.02 260)';
+        ctx.font = '8px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(pos.id, pos.x, pos.y + r + 12);
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      if (graphPanel.style.display !== 'none') updateGraph();
+    });
+
+    // ====================================================================
+    // Init
+    // ====================================================================
+    async function init() {
+      await fetchServerConfig();
+
+      // Update key indicator (banner + dot)
+      updateKeyIndicator();
+
+      // Auto-open settings if no API key configured
+      if (!appConfig.api_key) {
+        setTimeout(() => openSettings(), 500);
+      }
+
+      // Restore history
+      if (nodes.length > 0) {
+        showEmptyState(false);
+        // Render existing nodes
+        messagesEl.innerHTML = '';
+        messagesEl.appendChild(emptyState);
+        nodes.forEach(n => {
+          const div = document.createElement('div');
+          div.className = 'msg-node ' + n.type;
+          div.id = 'msg-' + n.id;
+
+          if (n.type === 'tool') {
+            div.innerHTML = `
+              <div class="msg-avatar">🔧</div>
+              <div class="msg-body">
+                <div class="msg-bubble"><code>${escapeHtml(n.text)}</code></div>
+                <div class="msg-meta">
+                  <span class="tool-badge">${escapeHtml(n.toolName || 'tool')}</span>
+                  <span>node:${n.id}</span>
+                </div>
+              </div>`;
+          } else {
+            const isUser = n.type === 'user';
+            div.innerHTML = `
+              <div class="msg-avatar">${isUser ? 'U' : 'AI'}</div>
+              <div class="msg-body">
+                <div class="msg-bubble">${formatContent(n.text)}</div>
+                <div class="msg-meta"><span>node:${n.id}</span></div>
+              </div>`;
+          }
+          messagesEl.appendChild(div);
+        });
+        showEmptyState(false);
+        scrollToBottom();
+      } else {
+        showEmptyState(true);
+      }
+
+      updateGraph();
+      updateNodeCount();
+
+      // Focus input
+      chatInput.focus();
+
+      // 应用 i18n 翻译
+      applyI18n();
+    }
+
+    function applyI18n() {
+      document.title = i18n('title');
+      document.getElementById('chatSubtitle').textContent = i18n('agentReady');
+      document.getElementById('keyBannerText').textContent = i18n('noKeyBanner');
+      document.getElementById('emptyDesc').innerHTML = i18n('emptyDesc');
+      chatInput.placeholder = i18n('inputPlaceholder');
+      document.getElementById('inputHint').textContent = i18n('inputHint');
+      document.getElementById('modalTitle').textContent = i18n('modalTitle');
+      document.getElementById('modalSubtitle').textContent = i18n('modalSubtitle');
+    }
+
+    init();
+  </script>
+</body>
+</html>

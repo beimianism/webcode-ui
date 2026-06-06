@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nicholasio/tauri-docs/v2/tooling/cli/schema.json",
+  "productName": "webseek-tui",
+  "version": "0.0.1",
+  "identifier": "com.webseek.tui",
+  "build": { "frontendDist": "../stats" },
+  "bundle": { "icon": ["icons/icon.png", "icons/icon.ico"] },
+  "app": {
+    "windows": [{
+      "title": "Monitor", "label": "monitor",
+      "width": 340, "height": 520,
+      "minWidth": 240, "minHeight": 280, "maxWidth": 480,
+      "resizable": true, "decorations": false, "transparent": true,
+      "alwaysOnTop": true, "skipTaskbar": false, "shadow": false,
+      "center": false, "x": 0, "y": 80, "visible": false
+    }],
+    "security": { "csp": null }
+  },
+  "plugins": { "shell": { "open": true } }
+}

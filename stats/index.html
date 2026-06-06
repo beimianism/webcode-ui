@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitor</title>
+<style>
+:root{--bg:rgba(32,32,32,0.45);--bdr:rgba(255,255,255,0.07);--ink:rgba(255,255,255,0.92);--dim:rgba(255,255,255,0.55);--faint:rgba(255,255,255,0.28);--accent:#60CDFF;--spring:#4ECDC4;--srf:rgba(255,255,255,0.06);--plot-bg:rgba(0,0,0,0.15)}
+@media(prefers-color-scheme:light){:root{--bg:rgba(248,248,248,0.55);--bdr:rgba(0,0,0,0.07);--ink:rgba(0,0,0,0.88);--dim:rgba(0,0,0,0.5);--faint:rgba(0,0,0,0.25);--srf:rgba(0,0,0,0.04);--plot-bg:rgba(0,0,0,0.03)}}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:0 0;font:13px 'Segoe UI',system-ui,sans-serif;color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased}
+.panel{width:100%;height:100%;padding:clamp(8px,2vw,14px);display:flex;flex-direction:column;gap:clamp(6px,1.5vw,10px);background:var(--bg);border:1px solid var(--bdr);border-radius:10px}
+.head{display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--bdr);-webkit-app-region:drag;cursor:grab}
+.head-dots{color:var(--faint);font-size:clamp(14px,3vw,18px);letter-spacing:-4px}
+.head-title{font-size:clamp(11px,2vw,13px);font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;flex:1}
+.rings{display:flex;justify-content:center;gap:clamp(10px,4vw,20px);padding:4px 0;flex-wrap:wrap}
+.ring-svg{width:clamp(56px,16vw,90px);height:auto}
+.ring text{font-variant-numeric:tabular-nums}
+.ring .val{font-size:clamp(13px,3vw,16px);font-weight:700;fill:var(--ink)}
+.ring .tag{font-size:clamp(8px,1.6vw,9px);font-weight:500;fill:var(--dim)}
+.cache{padding:4px 0}
+.cache-row{display:flex;justify-content:space-between;margin-bottom:3px;font-size:clamp(10px,2vw,11px);color:var(--dim)}
+.cache-pct{font-weight:700;color:var(--accent)}
+.cache-track{height:clamp(3px,0.8vw,5px);border-radius:3px;background:var(--srf);overflow:hidden}
+.cache-fill{height:100%;background:var(--accent);border-radius:3px;transition:width .6s cubic-bezier(.34,1.56,.64,1)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr));gap:clamp(3px,0.8vw,5px)}
+.stat{text-align:center;padding:clamp(3px,0.8vw,5px) 3px;background:var(--srf);border-radius:5px}
+.stat .v{display:block;font-size:clamp(11px,2vw,13px);font-weight:700;color:var(--ink)}
+.stat .t{display:block;font-size:clamp(7px,1.2vw,8px);color:var(--faint);text-transform:uppercase;margin-top:1px}
+.status{display:flex;align-items:center;gap:6px;padding:clamp(3px,0.8vw,5px) 8px;border-radius:5px;background:var(--srf);font-size:clamp(10px,1.8vw,11px);flex-wrap:wrap}
+.status .dot{font-size:7px}
+.status .dot.on{color:var(--spring);animation:pulse 1.5s infinite}
+.status .dot.off{color:var(--faint)}
+.status .lbl{color:var(--dim)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.foot{margin-top:auto;padding-top:6px;border-top:1px solid var(--bdr);text-align:center;font-size:clamp(8px,1.2vw,9px);color:var(--faint)}
+.plot{flex:1;min-height:60px;position:relative;background:var(--plot-bg);border-radius:8px;border:1px solid var(--bdr);overflow:hidden}
+.plot canvas{display:block;width:100%;height:100%}
+.plot-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:11px;pointer-events:none}
+.plot-legend{display:flex;justify-content:center;gap:6px;padding:2px 0;flex-wrap:wrap;font-size:9px;font-family:'JetBrains Mono',monospace;color:var(--faint)}
+.plot-legend span{padding:1px 5px;border-radius:3px;background:var(--srf)}
+</style></head><body>
+<div class="panel">
+  <div class="head" data-tauri-drag-region><span class="head-dots">⋮⋮</span><span class="head-title" id="headTitle">Monitor</span><span class="head-dots" id="turns">-</span></div>
+  <div class="rings">
+    <svg viewBox="0 0 100 100" class="ring-svg"><circle cx="50" cy="50" r="38" fill="none" stroke="var(--srf)" stroke-width="5"/><circle id="inRing" cx="50" cy="50" r="38" fill="none" stroke="#60CDFF" stroke-width="5" stroke-linecap="round" stroke-dasharray="238.76" stroke-dashoffset="238.76" style="transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .6s cubic-bezier(.34,1.56,.64,1);filter:drop-shadow(0 0 6px rgba(96,205,255,.35))"/><text x="50" y="44" text-anchor="middle" class="val" id="inVal">0</text><text x="50" y="60" text-anchor="middle" class="tag">INPUT</text></svg>
+    <svg viewBox="0 0 100 100" class="ring-svg"><circle cx="50" cy="50" r="38" fill="none" stroke="var(--srf)" stroke-width="5"/><circle id="outRing" cx="50" cy="50" r="38" fill="none" stroke="#4ECDC4" stroke-width="5" stroke-linecap="round" stroke-dasharray="238.76" stroke-dashoffset="238.76" style="transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .6s cubic-bezier(.34,1.56,.64,1);filter:drop-shadow(0 0 6px rgba(78,205,196,.35))"/><text x="50" y="44" text-anchor="middle" class="val" id="outVal">0</text><text x="50" y="60" text-anchor="middle" class="tag">OUTPUT</text></svg>
+  </div>
+  <div class="cache"><div class="cache-row"><span id="cacheLabel">⚡ Cache Hit</span><span class="cache-pct" id="cachePct">0%</span></div><div class="cache-track"><div class="cache-fill" id="cacheFill" style="width:0%"></div></div><div style="display:flex;justify-content:space-between;margin-top:3px;font-size:clamp(9px,1.8vw,10px);color:var(--faint)"><span style="color:var(--accent)"><span id="hitLabel">Hit</span>: <span id="hitVal">0</span></span><span><span id="missLabel">Miss</span>: <span id="missVal">0</span></span></div></div>
+  <div class="stats"><div class="stat"><span class="v" id="thinkVal">0</span><span class="t" id="thinkLabel">Thinking</span></div><div class="stat"><span class="v" id="turnsVal">0</span><span class="t" id="turnsLabel">Turns</span></div><div class="stat"><span class="v" id="costVal">$0</span><span class="t" id="costLabel">Cost</span></div></div>
+  <div class="plot" id="plotWrap">
+    <canvas id="plotCanvas"></canvas>
+    <div class="plot-empty" id="plotEmpty">...</div>
+  </div>
+  <div class="plot-legend" id="plotLegend"></div>
+  <div class="status"><span class="dot on" id="statDot">●</span><span class="lbl" id="statLbl">ready</span><span style="font-size:9px;color:var(--faint);margin-left:auto" id="totalTokens">0 tokens</span></div>
+  <div class="foot" id="foot">No data yet</div>
+</div>
+<script>
+// ═══════════════════════════════════════════════════════════
+// i18n — 根据系统语言自动切换
+// ═══════════════════════════════════════════════════════════
+const lang = (navigator.language || 'zh-CN').startsWith('zh') ? 'zh' : 'en';
+
+const T = {
+  zh: {
+    title: '监控面板',
+    input: '输入',
+    output: '输出',
+    cacheHit: '⚡ 缓存命中',
+    hit: '命中',
+    miss: '未命中',
+    thinking: '思考',
+    turns: '轮次',
+    cost: '费用',
+    ready: '就绪',
+    agent: '运行中',
+    offline: '离线',
+    noData: '暂无数据',
+    updated: '更新于',
+    waiting: '等待数据…',
+    tokens: 'tokens',
+    legendTitle: '量级色标',
+  },
+  en: {
+    title: 'Monitor',
+    input: 'INPUT',
+    output: 'OUTPUT',
+    cacheHit: '⚡ Cache Hit',
+    hit: 'Hit',
+    miss: 'Miss',
+    thinking: 'Thinking',
+    turns: 'Turns',
+    cost: 'Cost',
+    ready: 'ready',
+    agent: 'agent',
+    offline: 'offline',
+    noData: 'No data yet',
+    updated: 'Updated',
+    waiting: 'Waiting for data…',
+    tokens: 'tokens',
+    legendTitle: 'Scale',
+  }
+};
+
+function t(key) { return T[lang]?.[key] || T.en[key] || key; }
+
+// 初始设置静态文本
+document.getElementById('headTitle').textContent = t('title');
+document.getElementById('cacheLabel').textContent = t('cacheHit');
+document.getElementById('hitLabel').textContent = t('hit');
+document.getElementById('missLabel').textContent = t('miss');
+document.getElementById('thinkLabel').textContent = t('thinking');
+document.getElementById('turnsLabel').textContent = t('turns');
+document.getElementById('costLabel').textContent = t('cost');
+document.getElementById('plotEmpty').textContent = t('waiting');
+
+// input/output 标签在 SVG 内，需要特殊处理
+document.querySelectorAll('.ring .tag').forEach(el => {
+  if (el.textContent === 'INPUT') el.textContent = t('input');
+  if (el.textContent === 'OUTPUT') el.textContent = t('output');
+});
+
+function fmt(n){if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'k';return String(n)}
+
+// ═══════════════════════════════════════════════════════════
+// Log10 每量级颜色 — 8 级渐变（HSL 色相轮转）
+// ═══════════════════════════════════════════════════════════
+const COLOR_STOPS = [
+  { log10: 0, h: 210, s: 50, l: 60, label: '10⁰' },
+  { log10: 1, h: 210, s: 70, l: 55, label: '10¹' },
+  { log10: 2, h: 190, s: 80, l: 50, label: '10²' },
+  { log10: 3, h: 160, s: 80, l: 45, label: '10³' },
+  { log10: 4, h: 120, s: 75, l: 40, label: '10⁴' },
+  { log10: 5, h: 60,  s: 80, l: 45, label: '10⁵' },
+  { log10: 6, h: 30,  s: 90, l: 50, label: '10⁶' },
+  { log10: 7, h: 0,   s: 90, l: 45, label: '10⁷' },
+  { log10: 8, h: 0,   s: 0,  l: 0,  label: '10⁸' },
+];
+
+function plotColor(totalTokens) {
+  const log = totalTokens > 0 ? Math.log10(Math.max(totalTokens, 1)) : 0;
+  const clamped = Math.min(Math.max(log, 0), 8);
+
+  // 找到所在区间
+  let lo = COLOR_STOPS[0], hi = COLOR_STOPS[COLOR_STOPS.length - 1];
+  for (let i = 0; i < COLOR_STOPS.length - 1; i++) {
+    if (clamped >= COLOR_STOPS[i].log10 && clamped <= COLOR_STOPS[i + 1].log10) {
+      lo = COLOR_STOPS[i]; hi = COLOR_STOPS[i + 1]; break;
+    }
+  }
+
+  const range = hi.log10 - lo.log10 || 1;
+  const t = (clamped - lo.log10) / range;
+
+  // HSL 线性插值
+  let h = lo.h + (hi.h - lo.h) * t;
+  let s = lo.s + (hi.s - lo.s) * t;
+  let l = lo.l + (hi.l - lo.l) * t;
+
+  // 超过 8 直接黑色
+  if (clamped >= 8) { h = 0; s = 0; l = 0; }
+
+  return `hsl(${Math.round(h)},${Math.round(s)}%,${Math.round(l)}%)`;
+}
+
+// 生成图例
+function buildLegend() {
+  const el = document.getElementById('plotLegend');
+  const items = COLOR_STOPS.map(c =>
+    `<span style="background:hsl(${c.h},${c.s}%,${c.l}%);color:${c.l > 50 ? '#000' : '#fff'}">${c.label}</span>`
+  );
+  el.innerHTML = (lang === 'zh' ? t('legendTitle') + ' ' : '') + items.join(' ');
+}
+buildLegend();
+
+// ═══════════════════════════════════════════════════════════
+// Log10 面积图渲染
+// ═══════════════════════════════════════════════════════════
+const plotCanvas = document.getElementById('plotCanvas');
+const plotCtx = plotCanvas.getContext('2d');
+const plotWrap = document.getElementById('plotWrap');
+const plotEmpty = document.getElementById('plotEmpty');
+let lastHistory = [];
+let lastTotal = 0;
+
+function drawPlot(history, totalTokens) {
+  const w = plotWrap.clientWidth;
+  const h = plotWrap.clientHeight;
+  if (w <= 0 || h <= 0) return;
+
+  const dpr = devicePixelRatio || 1;
+  plotCanvas.width = w * dpr;
+  plotCanvas.height = h * dpr;
+  plotCanvas.style.width = w + 'px';
+  plotCanvas.style.height = h + 'px';
+  plotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (history.length < 2) {
+    plotCtx.clearRect(0, 0, w, h);
+    plotEmpty.style.display = 'flex';
+    return;
+  }
+  plotEmpty.style.display = 'none';
+
+  const pad = { t: 8, r: 10, b: 18, l: 28 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+
+  const cumulatives = history.map(p => p.cumulative || (p.input_tokens + p.output_tokens));
+  const maxVal = Math.max(...cumulatives, 1);
+  const minVal = Math.min(...cumulatives.filter(v => v > 0), 1);
+
+  const logMin = Math.log10(minVal);
+  const logMax = Math.log10(Math.max(maxVal, 10));
+  const logRange = logMax - logMin || 1;
+
+  const nodes = history.map(p => p.node || p.turns || 0);
+  const maxNode = Math.max(...nodes, 1) || 1;
+
+  function xPos(node) { return pad.l + (node / maxNode) * pw; }
+  function yPos(val) {
+    if (val <= 0) return pad.t + ph;
+    const log = Math.log10(val);
+    return pad.t + ph - ((log - logMin) / logRange) * ph;
+  }
+
+  plotCtx.clearRect(0, 0, w, h);
+
+  // 网格线 + Y 轴量级标签
+  for (let e = Math.ceil(logMin); e <= Math.floor(logMax); e++) {
+    const y = yPos(Math.pow(10, e));
+    plotCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+    plotCtx.lineWidth = 0.5;
+    plotCtx.beginPath();
+    plotCtx.moveTo(pad.l, y);
+    plotCtx.lineTo(w - pad.r, y);
+    plotCtx.stroke();
+
+    plotCtx.fillStyle = 'rgba(255,255,255,0.25)';
+    plotCtx.font = '8px "JetBrains Mono", monospace';
+    plotCtx.textAlign = 'right';
+    plotCtx.fillText('10^' + e, pad.l - 4, y + 3);
+  }
+
+  // X 轴标签
+  plotCtx.fillStyle = 'rgba(255,255,255,0.25)';
+  plotCtx.font = '8px "JetBrains Mono", monospace';
+  plotCtx.textAlign = 'center';
+  const xTicks = Math.min(5, maxNode);
+  for (let i = 1; i <= xTicks; i++) {
+    const node = Math.round(i * maxNode / xTicks);
+    const x = xPos(node);
+    plotCtx.fillText('#' + node, x, h - 2);
+  }
+
+  // 面积填充
+  const areaColor = plotColor(totalTokens);
+  const baselineY = pad.t + ph;
+
+  // 用多段渐变模拟每量级独立颜色
+  // 每段区间用该段的颜色
+  plotCtx.beginPath();
+  plotCtx.moveTo(xPos(nodes[0]), baselineY);
+
+  for (let i = 0; i < history.length; i++) {
+    const x = xPos(nodes[i]);
+    const val = Math.max(cumulatives[i], 1);
+    plotCtx.lineTo(x, yPos(val));
+  }
+  plotCtx.lineTo(xPos(nodes[nodes.length - 1]), baselineY);
+  plotCtx.closePath();
+
+  // 竖直渐变 — 对应不同量级
+  const grad = plotCtx.createLinearGradient(0, pad.t, 0, pad.t + ph);
+  for (let e = Math.ceil(logMin); e <= Math.floor(logMax); e++) {
+    const frac = (e - logMin) / logRange;
+    const c = plotColor(Math.pow(10, e));
+    grad.addColorStop(Math.min(Math.max(1 - frac, 0), 1),
+      c.replace('hsl', 'hsla').replace(')', ',0.30)'));
+  }
+  plotCtx.fillStyle = grad;
+  plotCtx.fill();
+
+  // 折线
+  plotCtx.strokeStyle = areaColor;
+  plotCtx.lineWidth = 1.5;
+  plotCtx.shadowBlur = 6;
+  plotCtx.shadowColor = areaColor;
+  plotCtx.beginPath();
+  for (let i = 0; i < history.length; i++) {
+    const x = xPos(nodes[i]);
+    const y = yPos(Math.max(cumulatives[i], 1));
+    if (i === 0) plotCtx.moveTo(x, y);
+    else plotCtx.lineTo(x, y);
+  }
+  plotCtx.stroke();
+  plotCtx.shadowBlur = 0;
+
+  // 数据点
+  for (let i = 0; i < history.length; i++) {
+    const v = cumulatives[i];
+    const x = xPos(nodes[i]);
+    const y = yPos(Math.max(v, 1));
+    plotCtx.fillStyle = areaColor;
+    plotCtx.beginPath();
+    plotCtx.arc(x, y, 2.5, 0, Math.PI * 2);
+    plotCtx.fill();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// 数据轮询
+// ═══════════════════════════════════════════════════════════
+async function poll(){
+  try{
+    const r = await fetch('http://127.0.0.1:8088/api/usage');
+    const d = await r.json();
+    const circ = 2*Math.PI*38;
+    const max = Math.max(d.input_tokens + d.output_tokens, 1);
+    document.getElementById('inRing').setAttribute('stroke-dashoffset', circ*(1 - d.input_tokens/max));
+    document.getElementById('outRing').setAttribute('stroke-dashoffset', circ*(1 - d.output_tokens/max));
+    document.getElementById('inVal').textContent = fmt(d.input_tokens);
+    document.getElementById('outVal').textContent = fmt(d.output_tokens);
+    const rate = d.input_tokens > 0 ? (d.cached_tokens / d.input_tokens * 100) : 0;
+    document.getElementById('cachePct').textContent = rate.toFixed(1) + '%';
+    document.getElementById('cacheFill').style.width = rate + '%';
+    document.getElementById('hitVal').textContent = fmt(d.cached_tokens);
+    document.getElementById('missVal').textContent = fmt(d.input_tokens - d.cached_tokens);
+    document.getElementById('thinkVal').textContent = fmt(d.reasoning_tokens);
+    document.getElementById('turnsVal').textContent = d.turns;
+    document.getElementById('costVal').textContent = '$' + (d.cost_usd || 0).toFixed(4);
+    document.getElementById('turns').textContent = '#' + d.turns;
+
+    // 状态文本翻译
+    const rawStatus = (d.status_text || 'ready');
+    const statusMap = { ready: t('ready'), agent: t('agent'), offline: t('offline') };
+    document.getElementById('statLbl').textContent = statusMap[rawStatus] || rawStatus;
+
+    document.getElementById('foot').textContent = t('updated') + ' ' + (d.last_updated || '--');
+    const total = (d.input_tokens || 0) + (d.output_tokens || 0);
+    document.getElementById('totalTokens').textContent = fmt(total) + ' ' + t('tokens');
+
+    const history = d.token_history || [];
+    if (history.length > 0) {
+      lastHistory = history;
+      lastTotal = total;
+      drawPlot(history, total);
+    }
+  } catch(e) {
+    document.getElementById('statLbl').textContent = t('offline');
+  }
+}
+
+window.addEventListener('resize', () => {
+  if (lastHistory.length > 0) drawPlot(lastHistory, lastTotal);
+});
+
+setInterval(poll, 2000);
+poll();
+</script>
+</body></html>
